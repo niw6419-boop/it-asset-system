@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบจัดการครุภัณฑ์และยืม-คืนอุปกรณ์ | แผนกคอมพิวเตอร์</title>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+  <!-- Loading Overlay -->
+  <div id="loader" class="loader-overlay hidden">
+    <div class="spinner"></div>
+    <p id="loader-text">กำลังเชื่อมต่อฐานข้อมูล...</p>
+  </div>
+
+  <!-- หน้าเข้าสู่ระบบ / สมัครสมาชิก -->
+  <section id="auth-section" class="auth-container">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="logo-circle"><i class="fa-solid fa-laptop-code"></i></div>
+        <h1>ระบบจัดการครุภัณฑ์</h1>
+        <p>แผนกวิชาคอมพิวเตอร์</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" id="tab-login" class="active" onclick="switchAuthTab('login')">เข้าสู่ระบบ</button>
+        <button type="button" id="tab-register" onclick="switchAuthTab('register')">สมัครสมาชิก</button>
+      </div>
+
+      <!-- ฟอร์มเข้าสู่ระบบ -->
+      <form id="login-form">
+        <div class="form-group">
+          <label>ชื่อผู้ใช้งาน (Username)</label>
+          <input type="text" id="login-username" placeholder="เช่น admin หรือ รหัสนักศึกษา/รหัสพนักงาน" required>
+        </div>
+        <div class="form-group">
+          <label>รหัสผ่าน (Password)</label>
+          <input type="password" id="login-password" placeholder="กรอกรหัสผ่าน" required>
+        </div>
+        <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">
+          <i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ
+        </button>
+      </form>
+
+      <!-- ฟอร์มสมัครสมาชิก -->
+      <form id="register-form" class="hidden">
+        <div class="form-group">
+          <label>ชื่อ - นามสกุล</label>
+          <input type="text" id="reg-fullname" placeholder="เช่น สมชาย ใจดี" required>
+        </div>
+        <div class="form-group">
+          <label>ชื่อผู้ใช้งาน (Username)</label>
+          <input type="text" id="reg-username" placeholder="ตั้งชื่อผู้ใช้งานภาษาอังกฤษ" required>
+        </div>
+        <div class="form-group">
+          <label>รหัสผ่าน (Password)</label>
+          <input type="password" id="reg-password" placeholder="ตั้งรหัสผ่าน" required>
+        </div>
+        <button type="submit" id="btn-register-submit" class="btn btn-success btn-block">
+          <i class="fa-solid fa-user-plus"></i> สมัครสมาชิก
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- หน้าหลักระบบจัดการครุภัณฑ์ -->
+  <section id="app-section" class="hidden">
+    <!-- Navbar -->
+    <nav class="navbar">
+      <div class="nav-brand">
+        <i class="fa-solid fa-server"></i>
+        <span>IT Asset & Borrow System</span>
+      </div>
+      <div class="nav-user">
+        <div class="user-info">
+          <span id="display-fullname" class="user-name">-</span>
+          <span id="display-role" class="role-badge">-</span>
+        </div>
+        <button type="button" onclick="handleLogout()" class="btn btn-outline-danger btn-sm">
+          <i class="fa-solid fa-power-off"></i> ออกจากระบบ
+        </button>
+      </div>
+    </nav>
+
+    <main class="container">
+      <!-- แถบสถิติสรุปผล -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon bg-blue"><i class="fa-solid fa-boxes-stacked"></i></div>
+          <div>
+            <p>รายการครุภัณฑ์ทั้งหมด</p>
+            <h3 id="stat-total-items">0</h3>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon bg-green"><i class="fa-solid fa-check-circle"></i></div>
+          <div>
+            <p>จำนวนอุปกรณ์พร้อมยืม</p>
+            <h3 id="stat-available">0</h3>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon bg-amber"><i class="fa-solid fa-hand-holding-hand"></i></div>
+          <div>
+            <p>กำลังถูกยืม (รายการ)</p>
+            <h3 id="stat-borrowed">0</h3>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon bg-red"><i class="fa-solid fa-clock"></i></div>
+          <div>
+            <p>เกินกำหนดคืน</p>
+            <h3 id="stat-overdue">0</h3>
+          </div>
+        </div>
+      </div>
+
+      <!-- เมนูสลับหน้า (ครุภัณฑ์ / ประวัติการยืม-คืน) -->
+      <div class="main-tabs">
+        <button type="button" id="nav-equipment" class="main-tab-btn active" onclick="switchMainTab('equipment')">
+          <i class="fa-solid fa-computer"></i> รายการครุภัณฑ์
+        </button>
+        <button type="button" id="nav-transactions" class="main-tab-btn" onclick="switchMainTab('transactions')">
+          <i class="fa-solid fa-clock-rotate-left"></i> ประวัติการยืม-คืน
+        </button>
+      </div>
+
+      <!-- ส่วนที่ 1: รายการครุภัณฑ์ -->
+      <div id="view-equipment">
+        <div class="toolbar">
+          <div class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="search-eq" placeholder="ค้นหารหัส, ชื่อครุภัณฑ์ หรือหมวดหมู่..." oninput="renderEquipment()">
+          </div>
+          <select id="filter-category" onchange="renderEquipment()">
+            <option value="">ทุกหมวดหมู่</option>
+            <option value="คอมพิวเตอร์/โน้ตบุ๊ก">คอมพิวเตอร์/โน้ตบุ๊ก</option>
+            <option value="โปรเจกเตอร์/จอภาพ">โปรเจกเตอร์/จอภาพ</option>
+            <option value="กล้อง/อุปกรณ์บันทึกภาพ">กล้อง/อุปกรณ์บันทึกภาพ</option>
+            <option value="อุปกรณ์เครือข่าย">อุปกรณ์เครือข่าย</option>
+            <option value="สายสัญญาณ/อุปกรณ์เสริม">สายสัญญาณ/อุปกรณ์เสริม</option>
+          </select>
+          <button type="button" class="btn btn-secondary" onclick="openQrScannerModal()">
+            <i class="fa-solid fa-qrcode"></i> สแกน QR ครุภัณฑ์
+          </button>
+          <button type="button" id="btn-add-eq" class="btn btn-primary hidden" onclick="openEquipmentModal()">
+            <i class="fa-solid fa-plus"></i> เพิ่มครุภัณฑ์ใหม่
+          </button>
+        </div>
+
+        <div id="equipment-grid" class="equipment-grid"></div>
+      </div>
+
+      <!-- ส่วนที่ 2: ประวัติการยืม-คืน -->
+      <div id="view-transactions" class="hidden">
+        <div class="toolbar">
+          <div class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="search-tx" placeholder="ค้นหาชื่อผู้ยืม, ชื่ออุปกรณ์ หรือรหัส..." oninput="renderTransactions()">
+          </div>
+          <select id="filter-status" onchange="renderTransactions()">
+            <option value="">ทุกสถานะ</option>
+            <option value="กำลังถูกยืม">กำลังถูกยืม</option>
+            <option value="เกินกำหนด">เกินกำหนด</option>
+            <option value="คืนแล้ว">คืนแล้ว</option>
+          </select>
+        </div>
+
+        <div class="table-responsive">
+          <table class="tx-table">
+            <thead>
+              <tr>
+                <th>รหัสรายการ</th>
+                <th>อุปกรณ์</th>
+                <th>ผู้ยืม</th>
+                <th>จำนวน</th>
+                <th>วันที่ยืม</th>
+                <th>กำหนดคืน / วันที่คืน</th>
+                <th>สถานะ</th>
+                <th>รูปหลักฐาน</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- Modal 1: เพิ่ม/แก้ไข ครุภัณฑ์ (Admin) -->
+  <div id="eq-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="eq-modal-title">เพิ่มครุภัณฑ์ใหม่</h3>
+        <button type="button" class="close-btn" onclick="closeModal('eq-modal')">&times;</button>
+      </div>
+      <form id="eq-form">
+        <input type="hidden" id="eq-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label>รหัสครุภัณฑ์ *</label>
+            <input type="text" id="eq-code" placeholder="เช่น COM-69-001" required>
+          </div>
+          <div class="form-group">
+            <label>หมวดหมู่ *</label>
+            <select id="eq-category" required>
+              <option value="คอมพิวเตอร์/โน้ตบุ๊ก">คอมพิวเตอร์/โน้ตบุ๊ก</option>
+              <option value="โปรเจกเตอร์/จอภาพ">โปรเจกเตอร์/จอภาพ</option>
+              <option value="กล้อง/อุปกรณ์บันทึกภาพ">กล้อง/อุปกรณ์บันทึกภาพ</option>
+              <option value="อุปกรณ์เครือข่าย">อุปกรณ์เครือข่าย</option>
+              <option value="สายสัญญาณ/อุปกรณ์เสริม">สายสัญญาณ/อุปกรณ์เสริม</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>ชื่อครุภัณฑ์ / รุ่น *</label>
+          <input type="text" id="eq-name" placeholder="เช่น โน้ตบุ๊ก Dell Latitude 5440" required>
+        </div>
+        <div class="form-group">
+          <label>จำนวนทั้งหมด (ชิ้น) *</label>
+          <input type="number" id="eq-total" min="1" value="1" required>
+        </div>
+        <div class="form-group">
+          <label>รูปภาพครุภัณฑ์ (วาง URL หรืออัปโหลดไฟล์รูป)</label>
+          <input type="text" id="eq-img-url" placeholder="https://example.com/image.jpg">
+          <input type="file" id="eq-img-file" accept="image/*" onchange="previewImage(this, 'eq-preview')" class="file-input">
+          <img id="eq-preview" class="img-preview hidden" alt="Preview">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('eq-modal')">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">บันทึกข้อมูล</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: ยืมอุปกรณ์ -->
+  <div id="borrow-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>แบบฟอร์มยืมอุปกรณ์</h3>
+        <button type="button" class="close-btn" onclick="closeModal('borrow-modal')">&times;</button>
+      </div>
+      <form id="borrow-form">
+        <input type="hidden" id="borrow-eq-id">
+        <div class="borrow-summary">
+          <strong id="borrow-eq-name">-</strong>
+          <span id="borrow-eq-avail">คงเหลือ: 0</span>
+        </div>
+        <div class="form-group">
+          <label>จำนวนที่ต้องการยืม *</label>
+          <input type="number" id="borrow-qty" min="1" value="1" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>วันที่ยืม *</label>
+            <input type="date" id="borrow-date" required>
+          </div>
+          <div class="form-group">
+            <label>วันที่กำหนดคืน *</label>
+            <input type="date" id="due-date" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>แนบรูปภาพสภาพอุปกรณ์ขณะยืม (ไม่บังคับ)</label>
+          <input type="file" id="borrow-img-file" accept="image/*" onchange="previewImage(this, 'borrow-preview')" class="file-input">
+          <img id="borrow-preview" class="img-preview hidden" alt="Preview">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('borrow-modal')">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">ยืนยันการยืม</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: คืนอุปกรณ์ -->
+  <div id="return-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>บันทึกการคืนอุปกรณ์</h3>
+        <button type="button" class="close-btn" onclick="closeModal('return-modal')">&times;</button>
+      </div>
+      <form id="return-form">
+        <input type="hidden" id="return-tx-id">
+        <div class="borrow-summary">
+          <strong id="return-eq-name">-</strong>
+          <span id="return-borrower">-</span>
+        </div>
+        <div class="form-group">
+          <label>วันที่คืนอุปกรณ์ *</label>
+          <input type="date" id="return-date" required>
+        </div>
+        <div class="form-group">
+          <label>แนบรูปภาพสภาพอุปกรณ์ขณะคืน (ไม่บังคับ)</label>
+          <input type="file" id="return-img-file" accept="image/*" onchange="previewImage(this, 'return-preview')" class="file-input">
+          <img id="return-preview" class="img-preview hidden" alt="Preview">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('return-modal')">ยกเลิก</button>
+          <button type="submit" class="btn btn-success">ยืนยันการรับคืน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 4: ดูรูปภาพขยาย -->
+  <div id="image-modal" class="modal hidden" onclick="closeModal('image-modal')">
+    <div class="modal-image-wrapper">
+      <img id="full-image-view" src="" alt="หลักฐานรูปภาพ">
+    </div>
+  </div>
+
+  <!-- Modal 5: สแกน QR Code ครุภัณฑ์ -->
+  <div id="qr-scanner-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>สแกน QR Code ครุภัณฑ์</h3>
+        <button type="button" class="close-btn" onclick="closeQrScannerModal()">&times;</button>
+      </div>
+      <p class="qr-helper-text">หันกล้องไปที่ QR Code บนตัวครุภัณฑ์เพื่อเปิดหน้ายืมอัตโนมัติ</p>
+      <div id="qr-reader" class="qr-reader-box"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeQrScannerModal()">ปิดกล้อง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: ดูและพิมพ์ QR Code ประจำครุภัณฑ์ -->
+  <div id="qr-code-modal" class="modal hidden">
+    <div class="modal-content qr-print-box">
+      <div class="modal-header">
+        <h3>QR Code ประจำครุภัณฑ์</h3>
+        <button type="button" class="close-btn" onclick="closeModal('qr-code-modal')">&times;</button>
+      </div>
+      <p id="qr-eq-label" class="qr-eq-title">-</p>
+      <div id="qr-code-canvas" class="qr-code-holder"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('qr-code-modal')">ปิด</button>
+        <button type="button" class="btn btn-primary" onclick="printQrCode()">
+          <i class="fa-solid fa-print"></i> พิมพ์ QR Code
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
